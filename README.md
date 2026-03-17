@@ -15,6 +15,7 @@ Aplikasi web full-stack untuk memantau proses pengajuan dan penyaluran pembiayaa
 - [Alur Penggunaan Aplikasi](#alur-penggunaan-aplikasi)
 - [Role & Hak Akses](#role--hak-akses)
 - [Status Ticketing](#status-ticketing)
+- [Status Verifikasi Customer](#status-verifikasi-customer)
 - [Setup Cepat](#setup-cepat)
 
 ---
@@ -67,7 +68,7 @@ sistem-monitoring/
 | tgl_lahir | date | Tanggal lahir |
 | foto_ktp | varchar | Path foto KTP |
 | foto_rumah | varchar | Path foto rumah |
-| foto_selfie | varchar | Path foto selfie |
+| foto_selfie | varchar | Path foto selfie dengan KTP |
 | status_verifikasi | varchar | `pending` / `verified` / `rejected` |
 | deleted_at | timestamp | Soft delete |
 
@@ -83,7 +84,7 @@ sistem-monitoring/
 | omzet_perbulan | decimal | Omzet rata-rata per bulan |
 | foto_usaha | varchar | Foto tampak luar |
 | foto_ijin_usaha | varchar | Foto SIUP / NIB |
-| foto_dalam_usaha | varchar | Foto dalam usaha |
+| foto_dalam_usaha | varchar | Foto kondisi dalam usaha |
 | status | varchar | `active` / `inactive` |
 | deleted_at | timestamp | Soft delete |
 
@@ -151,25 +152,29 @@ users     ──< ticketings (1 surveyor / admin bisa handle banyak ticket)
 ### Gambaran Besar
 
 ```
-[Customer]                [Admin]                 [Survey]
-    |                        |                        |
-    | 1. Register             |                        |
-    | 2. Login                |                        |
-    | 3. Lengkapi Profil      |                        |
-    |    (KTP, foto, NIK)     |                        |
-    | 4. Tambah Data UMKM     |                        |
-    | 5. Ajukan Pembiayaan    |                        |
-    |         |               |                        |
-    |         └──────────────>| 6. Lihat Ticket Masuk  |
-    |                         | 7. Verifikasi Customer |
-    |                         | 8. Assign Surveyor ───>|
-    |                         |                        | 9. Input Hasil Survey
-    |                         |<───────────────────────|    (kondisi, omzet,
-    |                         |                        |     aset, foto)
-    |                         | 10. Review Survey      |
-    |                         | 11. Approve / Reject   |
-    |<────────────────────────|                        |
-    | 12. Lihat Status Akhir  |                        |
+[Customer]                    [Admin]                    [Survey]
+    |                            |                           |
+    | 1. Register                |                           |
+    | 2. Login                   |                           |
+    | 3. Lengkapi Profil         |                           |
+    |    (NIK, alamat, foto)     |                           |
+    | 4. Daftar UMKM             |                           |
+    | 5. Ajukan Pembiayaan       |                           |
+    |            |               |                           |
+    |            └──────────────>| 6. Lihat Ticket Masuk     |
+    |                            | 7. Verifikasi Dokumen     |
+    |          [jika rejected]   |    Customer               |
+    |<───────────────────────────|                           |
+    | 8. Notifikasi ditolak,     |                           |
+    |    update data diri        | 9. Assign Surveyor ──────>|
+    |                            |                           | 10. Input Hasil Survey
+    |                            |<──────────────────────────|     (kondisi, omzet,
+    |                            |                           |      aset, foto)
+    |                            | 11. Review & Approve/     |
+    |                            |     Reject                |
+    |<───────────────────────────|                           |
+    | 12. Lihat Status Akhir     |                           |
+    |     & Jadwal Cicilan       |                           |
 ```
 
 ---
@@ -190,72 +195,80 @@ users     ──< ticketings (1 surveyor / admin bisa handle banyak ticket)
 
 **3. Lengkapi Profil**
 - Buka menu **Profil**
-- Upload foto KTP, foto rumah, foto selfie
 - Isi NIK, tanggal lahir, alamat lengkap
-- Profil lengkap diperlukan agar pengajuan bisa diproses
+- Upload foto KTP, foto rumah, foto selfie + KTP
+- Data profil yang lengkap diperlukan agar admin bisa memverifikasi
 
-**4. Tambah Data UMKM**
+**4. Daftar UMKM**
 - Buka menu **UMKM**
-- Klik **Tambah UMKM**
+- Klik **Daftarkan UMKM**
 - Isi data: nama usaha, jenis, sektor, alamat, omzet per bulan
-- Upload foto usaha, foto ijin usaha, foto dalam usaha
+- Upload foto usaha, foto ijin usaha (SIUP/NIB), foto dalam usaha
 - Sistem otomatis hitung batas maksimal pinjaman = **3x omzet per bulan**
+- Customer bisa daftar UMKM langsung tanpa menunggu verifikasi
 
 **5. Ajukan Pembiayaan**
 - Buka menu **Ticketing**
-- Klik **Ajukan Pembiayaan**
+- Klik **Ajukan Bantuan**
 - Pilih UMKM dan program bantuan
 - Isi nominal dan tenor
 - Sistem tampilkan **preview cicilan anuitas** secara real-time sebelum submit
+- Bisa lihat jadwal cicilan lengkap per bulan sebelum setuju
 - Submit → status ticket: **`pending`**
 
 ---
 
-#### Langkah 6–11: Admin
+#### Langkah 6–9: Admin
 
 **6. Lihat Ticket Masuk**
 - Login sebagai Admin → `/admin/ticketings`
-- Semua ticket tampil dengan filter status
+- Semua ticket tampil dengan filter status (Semua / Pending / Survey / Reviewed / Approved / Rejected)
 
-**7. Verifikasi Customer**
-- Klik ticket → buka detail
-- Bagian **Verifikasi Customer**: lihat foto KTP, rumah, selfie
-- Klik **Verifikasi** → `status_verifikasi customer = verified`
-- Klik **Tolak** → `status_verifikasi customer = rejected`
+**7. Verifikasi Dokumen Customer**
+- Klik ticket → buka detail modal
+- Bagian **Verifikasi Customer**: foto KTP, rumah, selfie tampil sebagai gambar asli
+- Tombol **Verifikasi** hanya aktif jika semua dokumen lengkap:
+  - NIK, Tanggal Lahir, Alamat
+  - Foto KTP, Foto Rumah, Foto Selfie
+- Klik **Verifikasi** → `status_verifikasi = verified`
+- Klik **Tolak** → `status_verifikasi = rejected` → customer dapat notifikasi di dashboard
 
-**8. Assign Surveyor**
-- Setelah customer terverifikasi, bagian **Assign Surveyor** aktif
+**8. Notifikasi ke Customer (jika ditolak)**
+- Customer buka dashboard → muncul banner merah:
+  _"Verifikasi dokumen Anda ditolak. Silakan perbarui data diri dan foto dokumen."_
+- Customer update profil lagi → admin bisa verifikasi ulang dari ticket
+
+**9. Assign Surveyor**
+- Bagian **Assign Surveyor** hanya muncul setelah customer `verified`
 - Pilih surveyor dari daftar user role survey
 - Klik **Assign** → status ticket: **`survey`**
 
 ---
 
-#### Langkah 9: Survey
+#### Langkah 10: Survey
 
-**9. Input Hasil Survey**
+**10. Input Hasil Survey**
 - Login sebagai Surveyor → `/survey/ticketings`
 - Lihat daftar ticket yang di-assign ke akun ini
 - Klik **Input Survey**
-- Isi form:
+- Isi form hasil survey lapangan:
   - Kondisi usaha (deskripsi)
   - Omzet aktual (Rp/bulan)
   - Aset usaha (Rp)
   - Rekomendasi: `layak` / `tidak_layak`
   - Catatan survey (opsional)
-  - Upload foto crosscheck (KTP, rumah, usaha)
+  - Upload foto crosscheck: KTP, rumah, usaha
 - Submit → status ticket: **`reviewed`**
 
 ---
 
-#### Langkah 10–11: Admin (Keputusan Akhir)
-
-**10. Review Hasil Survey**
-- Buka detail ticket status `reviewed`
-- Lihat bagian **Hasil Survey**: semua data dari surveyor
+#### Langkah 11: Admin (Keputusan Akhir)
 
 **11. Approve / Reject**
+- Buka detail ticket status `reviewed`
+- Lihat bagian **Hasil Survey**: semua data + foto dari surveyor
 - Bagian **Keputusan Admin** aktif saat status `reviewed`
-- Isi catatan admin
+- Isi catatan admin (wajib jika reject)
 - Klik **Approve** → status: **`approved`**, `tgl_approval` terisi
 - Klik **Reject** → status: **`rejected`**, `tgl_approval` terisi
 
@@ -263,10 +276,11 @@ users     ──< ticketings (1 surveyor / admin bisa handle banyak ticket)
 
 #### Langkah 12: Customer (Lihat Hasil)
 
-**12. Pantau Status**
+**12. Pantau Status & Cicilan**
 - Customer buka menu **Ticketing**
-- Status berubah mengikuti proses
-- Bisa lihat jadwal cicilan amortisasi lengkap per bulan
+- Status ticket berubah mengikuti proses
+- Kalau `approved` → tombol **Lihat Jadwal Cicilan** muncul
+- Jadwal cicilan anuitas lengkap per bulan bisa dilihat
 
 ---
 
@@ -278,16 +292,16 @@ users     ──< ticketings (1 surveyor / admin bisa handle banyak ticket)
 | Kelola Users (CRUD) | ✓ | - | - |
 | Kelola Bantuan (CRUD) | ✓ | - | - |
 | Lihat daftar Customer | ✓ | - | - |
-| Verifikasi Customer | ✓ | - | - |
+| Verifikasi / Tolak Customer | ✓ | - | - |
 | Lihat semua Ticket | ✓ | - | - |
 | Assign Surveyor | ✓ | - | - |
 | Approve / Reject Ticket | ✓ | - | - |
 | Lihat ticket yang di-assign | - | ✓ | - |
-| Input hasil survey | - | ✓ | - |
-| Edit profil sendiri | - | - | ✓ |
+| Input hasil survey + foto | - | ✓ | - |
+| Edit profil + upload foto | - | - | ✓ |
 | Kelola UMKM sendiri | - | - | ✓ |
 | Ajukan pembiayaan | - | - | ✓ |
-| Lihat status & cicilan | - | - | ✓ |
+| Lihat status & jadwal cicilan | - | - | ✓ |
 
 ---
 
@@ -295,29 +309,50 @@ users     ──< ticketings (1 surveyor / admin bisa handle banyak ticket)
 
 ```
 pending ──> survey ──> reviewed ──> approved
-                   └──────────> rejected
+                                └──> rejected
 ```
 
 | Status | Keterangan | Dipicu Oleh |
 |---|---|---|
-| `pending` | Ticket baru diajukan, menunggu verifikasi | Customer submit form |
-| `survey` | Surveyor sudah di-assign, menunggu hasil survey | Admin assign surveyor |
-| `reviewed` | Hasil survey sudah masuk, menunggu keputusan admin | Surveyor submit hasil |
+| `pending` | Ticket baru diajukan, menunggu verifikasi customer | Customer submit form |
+| `survey` | Surveyor di-assign, menunggu hasil survey lapangan | Admin assign surveyor |
+| `reviewed` | Hasil survey masuk, menunggu keputusan admin | Surveyor submit hasil |
 | `approved` | Pembiayaan disetujui | Admin klik Approve |
 | `rejected` | Pembiayaan ditolak | Admin klik Reject |
 
 ---
 
+## Status Verifikasi Customer
+
+```
+pending ──> verified ──> (proses lanjut ke assign surveyor)
+       └──> rejected ──> (customer dapat notifikasi, update data, diverifikasi ulang)
+```
+
+| Status | Keterangan |
+|---|---|
+| `pending` | Default saat register, menunggu admin verifikasi dokumen |
+| `verified` | Dokumen dinyatakan lengkap & valid oleh admin |
+| `rejected` | Dokumen ditolak, customer wajib update data & foto |
+
+**Aturan verifikasi:**
+- Tombol **Verifikasi** di ticket hanya aktif jika **semua dokumen lengkap**: NIK, Tanggal Lahir, Alamat, Foto KTP, Foto Rumah, Foto Selfie
+- Jika ada yang kurang, admin melihat daftar field yang belum diisi
+- Tombol **Tolak** bisa diklik kapan saja
+- Assign Surveyor hanya bisa dilakukan setelah customer `verified`
+
+---
+
 ## Formula Cicilan (Anuitas)
 
-Sistem menggunakan metode anuitas (flat per bulan):
+Sistem menggunakan metode anuitas (angsuran tetap per bulan):
 
 ```
 C = P × [i(1+i)^n] / [(1+i)^n - 1]
 
 C = Cicilan per bulan
 P = Pokok pinjaman
-i = Bunga per bulan (dalam desimal, contoh: 1.5% = 0.015)
+i = Bunga per bulan (desimal, contoh: 1.5% = 0.015)
 n = Tenor (bulan)
 ```
 
@@ -326,16 +361,17 @@ n = Tenor (bulan)
 ## Setup Cepat
 
 ```bash
-# 1. Clone / buka folder
+# 1. Buka folder project
 cd sistem-monitoring
 
 # 2. Setup Backend
 cd project-backend
 composer install
 cp .env.example .env
-# Edit .env: DB_DATABASE, SESSION_DRIVER=file
+# Edit .env: DB_DATABASE=sistem_monitoring_umkm, SESSION_DRIVER=file
 php artisan key:generate
 php artisan migrate --seed
+php artisan storage:link
 php artisan serve --port=8000
 
 # 3. Setup Frontend (terminal baru)
